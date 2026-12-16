@@ -32,10 +32,14 @@ data "oci_kms_key" "these" {
 
 locals {
 
+  # Keep a known endpoint stable when another Vault is created in the same plan.
+  vault_management_endpoints = {
+    for key, entry in merge({}, var.vaults_dependency) : key => entry == null ? null : entry.management_endpoint
+  }
+
   tde_vault_management_endpoints = {
-    for k, input in local.tde_vault_id_inputs : k => try(
-      length(regexall("^ocid1\\.vault\\.", input)) == 0 ? var.vaults_dependency[input].management_endpoint : null,
-      null
+    for k, input in local.tde_vault_id_inputs : k => input == null ? null : (
+      length(regexall("^ocid1\\.vault\\.", input)) == 0 ? lookup(local.vault_management_endpoints, input, null) : null
     )
   }
 

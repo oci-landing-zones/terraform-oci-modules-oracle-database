@@ -2,14 +2,15 @@
 # Licensed under the Universal Permissive License v 1.0 as shown at https://oss.oracle.com/licenses/upl.
 
 locals {
-  common_database_dependency = {
-    database_homes      = coalesce(try(var.exadata_database_dependency.database_homes, null), {})
-    databases           = coalesce(try(var.exadata_database_dependency.databases, null), {})
-    pluggable_databases = coalesce(try(var.exadata_database_dependency.pluggable_databases, null), {})
+  # Preserve known OCIDs when another entry is available only after apply.
+  common_database_dependency = var.exadata_database_dependency == null ? null : {
+    database_homes      = var.exadata_database_dependency.database_homes
+    databases           = var.exadata_database_dependency.databases
+    pluggable_databases = var.exadata_database_dependency.pluggable_databases
   }
 
   common_database_vm_cluster_dependency = merge(
-    coalesce(try(var.exadata_database_dependency.cloud_vm_clusters, null), {}),
+    var.exadata_database_dependency == null ? null : var.exadata_database_dependency.cloud_vm_clusters,
     { for key, vm_cluster in local.cloud_vm_clusters_deployed : key => {
       id             = vm_cluster.id
       compartment_id = vm_cluster.compartment_id

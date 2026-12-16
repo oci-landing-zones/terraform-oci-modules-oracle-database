@@ -2,20 +2,26 @@
 # Licensed under the Universal Permissive License v 1.0 as shown at https://oss.oracle.com/licenses/upl.
 
 locals {
+  compartment_ids = {
+    for key, entry in merge({}, var.compartments_dependency) : key => try(entry.id, null)
+  }
+  default_compartment_id = var.default_compartment_id != null ? (
+    can(regex("^ocid1\\.(compartment|tenancy)\\.", var.default_compartment_id)) ? var.default_compartment_id : lookup(local.compartment_ids, var.default_compartment_id, null)
+  ) : null
+  subscription_ids = {
+    for key, entry in merge({}, var.subscription_dependency) : key => try(entry.id, null)
+  }
+
   cloud_exadata_infrastructures = {
     for infra_key, infra in coalesce(try(var.cloud_exadata_infrastructures_configuration.cloud_exadata_infrastructures, null), {}) :
     infra_key => merge(infra, {
       compartment_id_input = infra.compartment_id != null ? infra.compartment_id : var.default_compartment_id
       compartment_id = infra.compartment_id != null ? (
-        can(regex("^ocid1\\.(compartment|tenancy)\\.", infra.compartment_id)) ? infra.compartment_id : try(var.compartments_dependency[infra.compartment_id].id, null)
-        ) : (
-        var.default_compartment_id != null ? (
-          can(regex("^ocid1\\.(compartment|tenancy)\\.", var.default_compartment_id)) ? var.default_compartment_id : try(var.compartments_dependency[var.default_compartment_id].id, null)
-        ) : null
-      )
+        can(regex("^ocid1\\.(compartment|tenancy)\\.", infra.compartment_id)) ? infra.compartment_id : lookup(local.compartment_ids, infra.compartment_id, null)
+      ) : local.default_compartment_id
       subscription_id_input = infra.subscription_id
       subscription_id = infra.subscription_id == null ? null : (
-        can(regex("^ocid1\\.", infra.subscription_id)) ? infra.subscription_id : try(var.subscription_dependency[infra.subscription_id].id, null)
+        can(regex("^ocid1\\.", infra.subscription_id)) ? infra.subscription_id : lookup(local.subscription_ids, infra.subscription_id, null)
       )
     })
   }

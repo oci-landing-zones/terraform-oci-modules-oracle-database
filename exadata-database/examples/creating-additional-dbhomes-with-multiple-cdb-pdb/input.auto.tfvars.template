@@ -29,17 +29,6 @@ compartments_dependency = {
   }
 }
 
-network_dependency = {
-  network_security_groups = {
-    "NSG-EXA-CLIENT-KEY" = { id = "<REPLACE-WITH-NSG-OCID>" }
-    "NSG-EXA-BACKUP-KEY" = { id = "<REPLACE-WITH-NSG-OCID>" }
-  }
-  subnets = {
-    "EXA-SUBNET-KEY"        = { id = "<REPLACE-WITH-SUBNET-OCID>" }
-    "EXA-BACKUP-SUBNET-KEY" = { id = "<REPLACE-WITH-SUBNET-OCID>" }
-  }
-}
-
 secrets_dependency = {
   CDB1-ADMIN-PASSWORD = {
     id = "<REPLACE-WITH-CDB1-ADMIN-PASSWORD-SECRET-OCID>"

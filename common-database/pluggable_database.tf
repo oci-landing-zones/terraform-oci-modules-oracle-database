@@ -41,13 +41,21 @@ locals {
     for key, pdb in merge({}, var.pluggable_databases_configuration) : key => sensitive(try(length(pdb.tde_wallet_password) > 0, false) ? pdb.tde_wallet_password : try(base64decode(data.oci_secrets_secretbundle.pdb_tde_wallet_password[key].secret_bundle_content[0].content), null))
   }
 
+  # Keep each PDB bound to its own CDB when another CDB is created in the same plan.
+  container_database_ids = merge(
+    local.external_database_ids,
+    { for key, database in local.legacy_inline_database_resources : key => database.id },
+    { for key, database in local.standalone_database_resources : key => database.id }
+  )
+
   # Resolve references and defaults for pluggable database creation
   pluggable_databases = {
     for key, pdb in merge({}, var.pluggable_databases_configuration) :
     key => merge(pdb, {
-      # Resolve Container Database ID: use as-is if OCID, or reference created container DB by key
       source_pluggable_database_id_input = try(pdb.pdb_creation_type_details.source_pluggable_database_id, null)
-      container_database_id              = can(regex("^ocid1\\.database\\.", pdb.container_database_id)) ? pdb.container_database_id : try(oci_database_database.these[pdb.container_database_id].id, local.legacy_inline_database_resources[pdb.container_database_id].id, var.database_dependency.databases[pdb.container_database_id].id, null)
+      container_database_id = pdb.container_database_id == null ? null : (
+        can(regex("^ocid1\\.database\\.", pdb.container_database_id)) ? pdb.container_database_id : lookup(local.container_database_ids, pdb.container_database_id, null)
+      )
       pdb_creation_type_details = try(pdb.pdb_creation_type_details, null) != null ? merge(pdb.pdb_creation_type_details, {
         source_pluggable_database_id = can(regex("^ocid1\\.", pdb.pdb_creation_type_details.source_pluggable_database_id)) ? pdb.pdb_creation_type_details.source_pluggable_database_id : try(var.database_dependency.pluggable_databases[pdb.pdb_creation_type_details.source_pluggable_database_id].id, null)
       }) : null

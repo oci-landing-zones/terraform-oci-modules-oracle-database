@@ -2,6 +2,10 @@
 
 The plan should create one Exadata infrastructure and two VM Clusters. Supply a separate client and backup subnet pair for each cluster in the same VCN. This example leaves both clusters without DB Homes.
 
+Select the availability domain for the infrastructure and provide your maintenance contact email. For each VM Cluster, supply the client and backup subnets from its VCN. Match any NSGs to that VCN. Check the shape, capacity, hostnames and Grid Infrastructure version in your target region.
+
+The template enables a [freeze period for cloud automation updates](https://docs.oracle.com/en-us/iaas/tools/terraform-provider-oci/latest/docs/r/database_cloud_vm_cluster.html). Choose a future start and end date within a 45-day window. To allow updates throughout the year, remove the `freeze_period` block and set `is_freeze_period_enabled = false`.
+
 See the [input template](./input.auto.tfvars.template) and the [module configuration reference](../../SPEC.md).
 
 ## Using this example

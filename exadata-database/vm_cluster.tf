@@ -2,19 +2,42 @@
 # Licensed under the Universal Permissive License v 1.0 as shown at https://oss.oracle.com/licenses/upl.
 
 locals {
+  # Resolve each reference independently so adding a pending dependency cannot
+  # defer a known infrastructure or subnet ID and replace an existing cluster.
+  subnet_ids = {
+    for key, entry in merge({}, var.network_dependency == null ? null : var.network_dependency.subnets) : key => entry == null ? null : entry.id
+  }
+  network_security_group_ids = {
+    for key, entry in merge({}, var.network_dependency == null ? null : var.network_dependency.network_security_groups) : key => entry == null ? null : entry.id
+  }
+  external_infrastructures = var.exadata_database_dependency == null ? null : var.exadata_database_dependency.cloud_exadata_infrastructures
+  infrastructure_ids = {
+    for key, infra in merge(local.external_infrastructures, oci_database_cloud_exadata_infrastructure.these) :
+    key => infra == null ? null : infra.id
+  }
+  infrastructure_compartment_ids = {
+    for key, infra in merge(local.external_infrastructures, oci_database_cloud_exadata_infrastructure.these) :
+    key => infra == null ? null : infra.compartment_id
+  }
+
+  vm_infrastructure_compartment_ids = {
+    for key, vm in coalesce(var.cloud_vm_clusters_configuration, {}) :
+    key => vm.exadata_infrastructure_id == null ? null : lookup(local.infrastructure_compartment_ids, vm.exadata_infrastructure_id, null)
+  }
+
   cloud_vm_clusters = { for vm_key, vm in coalesce(var.cloud_vm_clusters_configuration, {}) : vm_key => merge(vm, {
     subscription_id_input = vm.subscription_id
-    exadata_infra_id      = can(regex("^ocid1\\.cloudexadatainfrastructure\\.", vm.exadata_infrastructure_id)) ? vm.exadata_infrastructure_id : try(oci_database_cloud_exadata_infrastructure.these[vm.exadata_infrastructure_id].id, var.exadata_database_dependency.cloud_exadata_infrastructures[vm.exadata_infrastructure_id].id, null)
+    exadata_infra_id      = vm.exadata_infrastructure_id == null ? null : can(regex("^ocid1\\.cloudexadatainfrastructure\\.", vm.exadata_infrastructure_id)) ? vm.exadata_infrastructure_id : lookup(local.infrastructure_ids, vm.exadata_infrastructure_id, null)
     compartment_id = vm.compartment_id != null ? (
-      can(regex("^ocid1\\.(compartment|tenancy)\\.", vm.compartment_id)) ? vm.compartment_id : try(var.compartments_dependency[vm.compartment_id].id, null)) : try(coalesce(try(oci_database_cloud_exadata_infrastructure.these[vm.exadata_infrastructure_id].compartment_id, null), try(var.exadata_database_dependency.cloud_exadata_infrastructures[vm.exadata_infrastructure_id].compartment_id, null), (
-        can(regex("^ocid1\\.(compartment|tenancy)\\.", var.default_compartment_id)) ? var.default_compartment_id : try(var.compartments_dependency[var.default_compartment_id].id, null)
-    )), null)
+      can(regex("^ocid1\\.(compartment|tenancy)\\.", vm.compartment_id)) ? vm.compartment_id : lookup(local.compartment_ids, vm.compartment_id, null)) : (
+      local.vm_infrastructure_compartment_ids[vm_key] != null ? local.vm_infrastructure_compartment_ids[vm_key] : local.default_compartment_id
+    )
 
-    subnet_id              = can(regex("^ocid1\\.subnet", vm.subnet_id)) ? vm.subnet_id : try(var.network_dependency.subnets[vm.subnet_id].id, null)
-    backup_subnet_id       = can(regex("^ocid1\\.subnet", vm.backup_subnet_id)) ? vm.backup_subnet_id : try(var.network_dependency.subnets[vm.backup_subnet_id].id, null)
-    nsg_ids                = [for id in coalesce(vm.nsg_ids, []) : can(regex("^ocid1\\.networksecuritygroup", id)) ? id : try(var.network_dependency.network_security_groups[id].id, null)]
-    backup_network_nsg_ids = [for id in coalesce(vm.backup_network_nsg_ids, []) : can(regex("^ocid1\\.networksecuritygroup", id)) ? id : try(var.network_dependency.network_security_groups[id].id, null)]
-    subscription_id        = can(regex("^ocid1\\.", vm.subscription_id)) ? vm.subscription_id : try(var.subscription_dependency[vm.subscription_id].id, null)
+    subnet_id              = vm.subnet_id == null ? null : can(regex("^ocid1\\.subnet", vm.subnet_id)) ? vm.subnet_id : lookup(local.subnet_ids, vm.subnet_id, null)
+    backup_subnet_id       = vm.backup_subnet_id == null ? null : can(regex("^ocid1\\.subnet", vm.backup_subnet_id)) ? vm.backup_subnet_id : lookup(local.subnet_ids, vm.backup_subnet_id, null)
+    nsg_ids                = [for id in coalesce(vm.nsg_ids, []) : can(regex("^ocid1\\.networksecuritygroup", id)) ? id : lookup(local.network_security_group_ids, id, null)]
+    backup_network_nsg_ids = [for id in coalesce(vm.backup_network_nsg_ids, []) : can(regex("^ocid1\\.networksecuritygroup", id)) ? id : lookup(local.network_security_group_ids, id, null)]
+    subscription_id        = vm.subscription_id == null ? null : can(regex("^ocid1\\.", vm.subscription_id)) ? vm.subscription_id : lookup(local.subscription_ids, vm.subscription_id, null)
   }) }
 
   # DB servers belong to the Exadata infrastructure, so look them up in the
@@ -22,11 +45,7 @@ locals {
   # compartment for infrastructure referenced only by a literal OCID.
   cloud_vm_clusters_with_db_server_lookup = {
     for vm_key, vm in local.cloud_vm_clusters : vm_key => merge(vm, {
-      db_server_compartment_id = try(coalesce(
-        try(oci_database_cloud_exadata_infrastructure.these[vm.exadata_infrastructure_id].compartment_id, null),
-        try(var.exadata_database_dependency.cloud_exadata_infrastructures[vm.exadata_infrastructure_id].compartment_id, null),
-        vm.compartment_id
-      ), null)
+      db_server_compartment_id = local.vm_infrastructure_compartment_ids[vm_key] != null ? local.vm_infrastructure_compartment_ids[vm_key] : vm.compartment_id
     })
     if contains(coalesce(vm.db_servers, []), "ALL")
   }

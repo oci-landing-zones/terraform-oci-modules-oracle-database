@@ -6,12 +6,14 @@ In a Core Landing Zone these resources typically include the `<service-label>-da
 
 Supply the administrator password secret OCID in `secrets_dependency`. The principal running Terraform must be able to read its current version.
 
+Use a client subnet with an available address for the private endpoint. To request a specific unused address, set `networking.private_endpoint_ip` when creating the database.
+
 See the [input template](./input.auto.tfvars.template) and the [module configuration reference](../../SPEC.md).
 
 ## Using this example
 
 1. Copy `input.auto.tfvars.template` to `input.auto.tfvars` in this directory.
-2. Set the tenancy OCID, region, and authentication values in your copy. Uncomment the corresponding assignments if needed. Replace the resource placeholders with values for your deployment. See [OCI provider authentication](https://docs.oracle.com/en-us/iaas/Content/dev/terraform/tutorials/tf-provider.htm#prepare).
+2. Set the tenancy OCID, region, and authentication values in your copy. Replace the resource placeholders and choose a `db_name` unique in your tenancy. Check the [IAM requirements](../../README.md#iam-permissions) for this example. See [OCI provider authentication](https://docs.oracle.com/en-us/iaas/Content/dev/terraform/tutorials/tf-provider.htm#prepare).
 3. From this directory, generate a plan and compare it with the resources described above.
 
    ```shell

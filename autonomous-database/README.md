@@ -37,41 +37,37 @@ This module requires Terraform binary version 1.3.0 or greater, as it relies on 
 
 ### IAM permissions
 
-This module requires the following IAM permissions:
+Choose permissions for the operations in your configuration. The following examples cover database management, private networking, existing keys and password secrets. Use the compartment containing each resource. Omit permissions for features you do not use.
 
 ```
-Allow group <GROUP-NAME> to manage autonomous-database-family in compartment <ADB-COMPARTMENT-NAME>
-Allow group <GROUP-NAME> to use subnets in compartment <NETWORK-COMPARTMENT-NAME>
-Allow group <GROUP-NAME> to use network-security-groups in compartment <NETWORK-COMPARTMENT-NAME>
-Allow group <GROUP-NAME> to use keys in compartment <KMS-COMPARTMENT-NAME>
-Allow group <GROUP-NAME> to read secret-bundles in compartment <SECRETS-COMPARTMENT-NAME>
-Allow group <GROUP-NAME> to manage dynamic-groups in tenancy
-Allow group <GROUP-NAME> to manage policies in tenancy
+Allow group <group-name> to manage autonomous-database-family in compartment <adb-compartment-name>
+Allow group <group-name> to use subnets in compartment <network-compartment-name>
+Allow group <group-name> to use network-security-groups in compartment <network-compartment-name>
+Allow group <group-name> to read vaults in compartment <vault-compartment-name>
+Allow group <group-name> to use keys in compartment <key-compartment-name>
+Allow group <group-name> to read secret-bundles in compartment <secrets-compartment-name>
 ```
 
-The secret-bundle permission is required only when an Autonomous Database sets **admin_password_secret_id**.
-
-Note: When deploying ADB Dedicated, TDE is inherited from the existing Autonomous Container Database. If that container database is managed by an existing Core LZ, review the container database key policy outside this module. In \<service_label\>-top-cmp, edit \<service_label\>-database-dynamic-group-policy, change
-```
-allow dynamic-group <service_label>-database-kms-dynamic-group to use keys in compartment <service_label>-database-cmp
-```
-to
-```
-allow dynamic-group <service_label>-database-kms-dynamic-group to manage keys in compartment <service_label>-database-cmp
-```
-
+- **New Serverless TDE key.** The Terraform principal also needs `KEY_CREATE` on the key and `VAULT_CREATE_KEY` on the Vault. The module creates the key in the database compartment, which can differ from the Vault compartment. See the [OCI Vault permissions for CreateKey](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/keypolicyreference.htm).
+- **Module-managed IAM.** Creating the dynamic group and policy requires permissions to manage those resources in the tenancy. If the necessary access already exists, set `deploy_iam_policy_and_dyn_group_for_encryption_key = false`. Check [Serverless key prerequisites](https://docs.oracle.com/en/cloud/paas/autonomous-database/serverless/adbsb/prerequisite-user-managed-key.html) for the database principal and your deployment topology.
+- **Dedicated.** The existing Autonomous Container Database supplies the encryption configuration. Review its [Dedicated key requirements](https://docs.oracle.com/en/cloud/paas/autonomous-database/dedicated/adbaa/master-encryption-keys-in-autonomous-ai-database-on.html) with the container owner. This module does not change the container's IAM policies.
 
 ## <a name="invoke">How to Invoke the Module</a>
 
-Terraform modules can be invoked locally or remotely.
+Choose one of the following module calls. Declare the referenced variables in the root module and configure both the default `oci` provider and the `oci.home` alias for the tenancy home region. Set unused dependency variables to `null`. The [Serverless example](./examples/ADB-Serverless-standalone/providers.tf) shows the provider configuration.
 
-For local use, set `source` to the module path:
+For a caller under `autonomous-database/examples/<example-name>`, the module path is `../..`. Adjust the path for other layouts.
 
 ```hcl
 module "autonomous_database" {
   source = "../.."
   autonomous_databases_configuration = var.autonomous_databases_configuration
+  compartments_dependency            = var.compartments_dependency
+  network_dependency                 = var.network_dependency
   secrets_dependency                 = var.secrets_dependency
+  vaults_dependency                  = var.vaults_dependency
+  kms_dependency                     = var.kms_dependency
+  databases_dependency               = var.databases_dependency
   tenancy_ocid                       = var.tenancy_ocid
   providers = {
     oci      = oci
@@ -86,7 +82,12 @@ For remote use, refer to this module directory in the repository:
 module "autonomous_database" {
   source = "github.com/oci-landing-zones/terraform-oci-modules-oracle-database//autonomous-database?ref=v1.3.1"
   autonomous_databases_configuration = var.autonomous_databases_configuration
+  compartments_dependency            = var.compartments_dependency
+  network_dependency                 = var.network_dependency
   secrets_dependency                 = var.secrets_dependency
+  vaults_dependency                  = var.vaults_dependency
+  kms_dependency                     = var.kms_dependency
+  databases_dependency               = var.databases_dependency
   tenancy_ocid                       = var.tenancy_ocid
   providers = {
     oci      = oci
@@ -126,6 +127,8 @@ The databases themselves are defined within the **databases** attribute. In Terr
 
 Define exactly one of **admin_password** or **admin_password_secret_id** for each Autonomous Database. An empty literal is treated as absent.
 
+If Terraform creates the secret in the same plan, set `admin_password_secret_id` to a known key in `secrets_dependency` and assign the pending OCID to that entry’s `id`. Passing an unknown OCID directly prevents Terraform from determining which secret bundles to read.
+
 Prefer **admin_password_secret_id** to avoid committing a literal password to Git and to centralize password rotation and audit activity in OCI Vault. Regardless of the source, Terraform retrieves the password and stores it in the Terraform state file. Treat the state as sensitive data and protect it with an encrypted backend and appropriately restricted access.
 
 - **is_free_tier**: (Optional) Indicates whether the database is an Always Free resource. Default is false.
@@ -137,8 +140,8 @@ Prefer **admin_password_secret_id** to avoid committing a literal password to Gi
 - **national_character_set**: (Optional) The database character set. Default is "AL16UTF16". 
 - **backup_retention_in_days**: (Optional) Retention period, in days, for long-term backups. For ADB-D, this is determined by the value set at Autonomous Container Database
 - **networking**: (Optional) The database networking settings. It contains the following attributes:
-    - **whitelisted_ips**: (Optional) The List of IP addresses allowed to access the database. It does not apply when private endpoint is enabled. Default is an empty list([]).
-    - **enable_private_endpoint** (Optional) Whether a private endpoint is enabled for the database. When this is true, the database is assigned a private IP address from the subnet provided in *subnet_id*, and the attribute *whitelisted_ips* is ignored. For databases enabled with private endpoint, the network access control is provided by security rules in Network Security Groups (NSGs) or security lists. Default is false.
+    - **whitelisted_ips**: (Optional) The list of IP addresses allowed to access the database. The module passes configured values to the provider even when a private endpoint is enabled. Omit this list for private endpoints.
+    - **enable_private_endpoint** (Optional) Whether a private endpoint is enabled for the database. When this is true, the database is assigned a private IP address from the subnet provided in *subnet_id*. For databases enabled with private endpoint, the network access control is provided by security rules in Network Security Groups (NSGs) or security lists. Default is false.
     - **private_endpoint_ip** (Optional): The private IP address for the database private endpoint. It must be a single IP within the CIDR range of the subnet provided in *subnet_id*. If undefined, a random IP address is chosen from the subnet range. Set this value when creating the database; OCI does not reliably apply later changes to the private endpoint IP of an existing Autonomous Database. Only applicable when *enable_private_endpoint* is true.
     - **subnet_id**: (Optional) The subnet for the database. Only applicable when *enable_private_endpoint* is true. This attribute is overloaded and can be assigned either a literal OCID or a reference (a key) to an OCID in *network_dependency* variable.
     - **network_security_groups**: (Optional) List of NSGs for the database. Only applicable when *enable_private_endpoint* is true. This attribute is overloaded and can be assigned either a literal OCID or a reference (a key) to an OCID in *network_dependency* variable. Only applicable for Serverless, not applicable for Dedicated.
@@ -157,7 +160,7 @@ Prefer **admin_password_secret_id** to avoid committing a literal password to Gi
 - **freeform_tags**: (Optional) Database freeform tags.
 
 ### <a name="ext-dep">External Dependencies</a>
-Use the following inputs to reference existing resources. Replace values in angle brackets with the OCIDs or endpoint from your tenancy.
+Use the following inputs to reference existing resources. Replace values in angle brackets with the OCIDs or endpoint from your tenancy. Each JSON example shows the value of the named input. In a `terraform.tfvars.json` file, place that value under the input name. The HCL example is an assignment for `terraform.tfvars`.
 - **compartments_dependency**: A map of objects containing externally managed compartments. All map objects must have the same type and must contain at least an *id* attribute with the compartment OCID.
 
 Example:
@@ -255,7 +258,7 @@ Use `autonomous_databases_resources` to pass database details to another Terrafo
 
 The outputs `autonomous_database_resources` and `autonomous_databases_dependency` return the same map. Existing callers using `autonomous_databases` can keep that output. It returns `ocid`, `display_name`, `db_workload`, and `ecpu_count` for each database.
 
-When consumed through OCI Landing Zones Orchestrator or RMS Facade release 2.1.2, this map is persisted in the generated Autonomous Databases output file under the `autonomous_databases` top-level key.
+In Orchestrator v2.4.2, setting `output_path` writes `autonomous_databases_output.json`. In RMS Facade, enable `save_output` and configure the output destination. The file uses the `autonomous_databases` top-level key.
 
 ## <a name="related">Related Documentation</a>
 - [Autonomous Database](https://docs.oracle.com/en-us/iaas/Content/Database/Concepts/adboverview.htm)

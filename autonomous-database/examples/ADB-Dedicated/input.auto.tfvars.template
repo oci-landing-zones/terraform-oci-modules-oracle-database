@@ -2,21 +2,21 @@
 # Tenancy Connectivity Variables
 #---------------------------------------
 
-tenancy_ocid         = "ocid1.tenancy.xxx"  # OCI tenancy OCID.
-user_ocid            = "ocid1.user.xxx"  # OCID of the user who registered the API key.
-fingerprint          = ""  # Fingerprint of the registered API key.
-private_key_path     = ""  # Local path to the matching API signing private key.
+tenancy_ocid         = "<REPLACE-WITH-TENANCY-OCID>"  # OCI tenancy OCID.
+user_ocid            = "<REPLACE-WITH-USER-OCID>"  # OCID of the user who registered the API key.
+fingerprint          = "<REPLACE-WITH-FINGERPRINT>"  # Fingerprint of the registered API key.
+private_key_path     = "<REPLACE-WITH-PRIVATE-KEY-PATH>"  # Local path to the matching API signing private key.
 private_key_password = ""  # Passphrase if the private key is encrypted.
-region               = ""  # OCI region identifier.
+region               = "<REPLACE-WITH-REGION>"  # OCI region identifier.
 
 autonomous_databases_configuration = {
-  default_compartment_id = "<REPLACE-WITH-OCID>"
+  default_compartment_id = "<REPLACE-WITH-DEFAULT-COMPARTMENT-OCID>"
   databases = {
     TEST-ATP = {
       db_name                    = "TESTATP11191043"
       admin_password_secret_id   = "ADB-ADMIN-PASSWORD"
       is_dedicated               = true
-      autonomous_container_db_id = "<REPLACE-WITH-OCID>"
+      autonomous_container_db_id = "<REPLACE-WITH-AUTONOMOUS-CONTAINER-DATABASE-OCID>"
     }
   }
 }

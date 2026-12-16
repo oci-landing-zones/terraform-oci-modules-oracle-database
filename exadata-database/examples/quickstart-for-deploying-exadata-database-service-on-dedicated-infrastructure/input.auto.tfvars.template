@@ -29,8 +29,8 @@ compartments_dependency = {
 
 network_dependency = {
   subnets = {
-    "EXA-SUBNET-KEY"        = { id = "<REPLACE-WITH-SUBNET-OCID>" }
-    "EXA-BACKUP-SUBNET-KEY" = { id = "<REPLACE-WITH-SUBNET-OCID>" }
+    "EXA-SUBNET-KEY"        = { id = "<REPLACE-WITH-CLIENT-SUBNET-OCID>" }
+    "EXA-BACKUP-SUBNET-KEY" = { id = "<REPLACE-WITH-BACKUP-SUBNET-OCID>" }
   }
 }
 
@@ -51,29 +51,21 @@ default_freeform_tags  = {}
 default_defined_tags   = {}
 
 cloud_exadata_infrastructures_configuration = {
-  default_maintenance_window = {
-    preference                    = "NO_PREFERENCE"
-    months                        = ["JANUARY"]
-    weeks_of_month                = [2]
-    days_of_week                  = ["Monday"]
-    hours_of_day                  = [0, 4]
-  }
-
   cloud_exadata_infrastructures = {
     "My-Exadata-Infra-1" = {
+      availability_domain = "<REPLACE-WITH-AVAILABILITY-DOMAIN>"
       display_name = "My-Exadata-Infra-1"
       shape        = "Exadata.X11M"
 
       compute_count = 2
       storage_count = 3
       customer_contacts = {
-        email = "example2@oracle.com"
+        email = "<REPLACE-WITH-CONTACT-EMAIL>"
       }
       database_server_type = "X11M"
       maintenance_window = {
         preference                       = "CUSTOM_PREFERENCE"
         is_custom_action_timeout_enabled = false
-        custom_action_timeout_in_mins    = 20
         days_of_week                     = ["MONDAY"]
         hours_of_day                     = [0] # start of a 4-hour UTC slot: 0, 4, 8, 12, 16, or 20
         lead_time_in_weeks               = 2
@@ -115,7 +107,7 @@ cloud_vm_clusters_configuration = {
 
     # ---- software & identity ----
     gi_version      = "23.0.0.0"
-    system_version  = "25.1.6.0.0.250622"
+    # Set system_version only when selecting a specific available OS image.
     hostname        = "abc"
     cluster_name    = "clust02"
     ssh_public_keys = ["<REPLACE-WITH-SSH-PUBLIC-KEY>"]

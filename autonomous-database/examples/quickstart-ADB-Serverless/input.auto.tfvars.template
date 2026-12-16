@@ -2,15 +2,15 @@
 # Tenancy Connectivity Variables
 #---------------------------------------
 
-tenancy_ocid         = "ocid1.tenancy.xxx"  # OCI tenancy OCID.
-user_ocid            = "ocid1.user.xxx"  # OCID of the user who registered the API key.
-fingerprint          = ""  # Fingerprint of the registered API key.
-private_key_path     = ""  # Local path to the matching API signing private key.
+tenancy_ocid         = "<REPLACE-WITH-TENANCY-OCID>"  # OCI tenancy OCID.
+user_ocid            = "<REPLACE-WITH-USER-OCID>"  # OCID of the user who registered the API key.
+fingerprint          = "<REPLACE-WITH-FINGERPRINT>"  # Fingerprint of the registered API key.
+private_key_path     = "<REPLACE-WITH-PRIVATE-KEY-PATH>"  # Local path to the matching API signing private key.
 private_key_password = ""  # Passphrase if the private key is encrypted.
-region               = ""  # OCI region identifier.
+region               = "<REPLACE-WITH-REGION>"  # OCI region identifier.
 
 autonomous_databases_configuration = {
-  default_compartment_id ="<REPLACE-WITH-OCID>"
+  default_compartment_id = "<REPLACE-WITH-DEFAULT-COMPARTMENT-OCID>"
 
   databases = {
     TEST-ATP = {
@@ -21,7 +21,7 @@ autonomous_databases_configuration = {
       networking = {
         subnet_id               = "CLIENT-SUBNET"
         enable_private_endpoint = true
-        private_endpoint_ip     = "172.16.0.25"  # Choose an unused IP in the client subnet or omit for automatic assignment.
+        # To request a specific address, set private_endpoint_ip to an unused IP in this subnet.
         network_security_groups = ["CLIENT-NSG", "BACKUP-NSG"]
       }
       security = {
@@ -57,15 +57,15 @@ kms_dependency = {
 network_dependency = {
   subnets = {
     CLIENT-SUBNET = {
-      id = "<REPLACE-WITH-OCID>"
+      id = "<REPLACE-WITH-CLIENT-SUBNET-OCID>"
     }
   }
   network_security_groups = {
     CLIENT-NSG = {
-      id = "<REPLACE-WITH-OCID>"
+      id = "<REPLACE-WITH-CLIENT-NSG-OCID>"
     }
     BACKUP-NSG = {
-      id = "<REPLACE-WITH-OCID>"
+      id = "<REPLACE-WITH-BACKUP-NSG-OCID>"
     }
   }
 }

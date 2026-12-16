@@ -1,6 +1,13 @@
 # Copyright (c) 2025, Oracle and/or its affiliates. All rights reserved.
 # Licensed under the Universal Permissive License v 1.0 as shown at https://oss.oracle.com/licenses/upl.
 locals {
+  db_system_ids = {
+    for key, entry in merge({}, var.db_system_dependency) : key => entry == null ? null : entry.id
+  }
+  kms_key_ids = {
+    for key, entry in merge({}, var.kms_dependency) : key => try(entry.id, null)
+  }
+
   # Default nullable maps without propagating password sensitivity to resource keys.
   legacy_admin_password_secret_id_inputs = merge({}, [
     for dbhome_key, dbhome in merge({}, var.cloud_db_homes_configuration) : {
@@ -102,19 +109,27 @@ locals {
     }
   ]...)
 
+  # On Terraform 1.5.7, try() over a partially known dependency map can defer
+  # an existing cluster's ID and force replacement of its DB Homes.
+  vm_cluster_ids = {
+    for key, cluster in merge({}, var.vm_cluster_dependency) : key => cluster == null ? null : cluster.id
+  }
+
   cloud_db_homes = {
     for dbhome_key, dbhome in merge({}, var.cloud_db_homes_configuration) :
     dbhome_key => merge(dbhome, {
-      # Resolve VM Cluster ID: use as-is if OCID, or reference created VM cluster by key
       vm_cluster_id_input = dbhome.vm_cluster_id
       kms_key_id_input    = dbhome.kms_key_id
-      vm_cluster_id       = dbhome.vm_cluster_id == null ? null : (can(regex("^ocid1\\.", dbhome.vm_cluster_id)) ? dbhome.vm_cluster_id : try(var.vm_cluster_dependency[dbhome.vm_cluster_id].id, null))
-      db_system_id_input  = dbhome.db_system_id
-      db_system_id        = dbhome.db_system_id == null ? null : (can(regex("^ocid1\\.", dbhome.db_system_id)) ? dbhome.db_system_id : try(var.db_system_dependency[dbhome.db_system_id].id, null))
-      kms_key_id          = can(regex("^ocid1\\.", dbhome.kms_key_id)) ? dbhome.kms_key_id : try(var.kms_dependency[dbhome.kms_key_id].id, null)
-      source              = dbhome.source
+      vm_cluster_id = dbhome.vm_cluster_id == null ? null : (
+        can(regex("^ocid1\\.", dbhome.vm_cluster_id)) ? dbhome.vm_cluster_id : lookup(local.vm_cluster_ids, dbhome.vm_cluster_id, null)
+      )
+      db_system_id_input = dbhome.db_system_id
+      db_system_id       = dbhome.db_system_id == null ? null : (can(regex("^ocid1\\.", dbhome.db_system_id)) ? dbhome.db_system_id : lookup(local.db_system_ids, dbhome.db_system_id, null))
+      kms_key_id         = dbhome.kms_key_id == null ? null : can(regex("^ocid1\\.", dbhome.kms_key_id)) ? dbhome.kms_key_id : lookup(local.kms_key_ids, dbhome.kms_key_id, null)
+      source             = dbhome.source
       # The OCI provider accepts source in any letter case.
       source_selector = upper(coalesce(dbhome.source, "VM_CLUSTER_NEW"))
+      has_database_id = anytrue([for database in values(merge({}, dbhome.database)) : try(length(trimspace(database.database_id)) > 0, false)])
       has_backup_id   = anytrue([for database in values(merge({}, dbhome.database)) : try(length(trimspace(database.backup_id)) > 0, false)])
       defined_tags    = coalesce(try(dbhome.defined_tags, null), var.default_defined_tags)
       freeform_tags   = coalesce(try(dbhome.freeform_tags, null), var.default_freeform_tags)
@@ -222,9 +237,8 @@ resource "oci_database_db_home" "these" {
   defined_tags                = each.value.defined_tags
   freeform_tags               = merge(local.cislz_module_tag, each.value.freeform_tags)
 
-  # Deprecated v1.1.0 compatibility path. Existing inline CDBs remain owned by
-  # their DB Home throughout the 1.2.x release line; new CDBs use
-  # databases_configuration and oci_database_database.
+  # Keep legacy inline CDBs in their original DB Home to preserve their state.
+  # New standalone CDBs use databases_configuration and oci_database_database.
   dynamic "database" {
     for_each = each.value.database != null ? each.value.database : {}
 
@@ -293,13 +307,23 @@ resource "oci_database_db_home" "these" {
 
   lifecycle {
     precondition {
-      condition     = !(each.value.vm_cluster_id != null && each.value.db_system_id != null)
+      condition     = !(each.value.vm_cluster_id_input != null && each.value.db_system_id_input != null)
       error_message = "Only one of vm_cluster_id or db_system_id can be set for a DB Home."
     }
 
     precondition {
-      condition     = each.value.source_selector != "VM_CLUSTER_NEW" ? true : (each.value.vm_cluster_id != null && can(regex("^ocid1\\.cloudvmcluster\\.", each.value.vm_cluster_id)))
+      condition     = !contains(["VM_CLUSTER_NEW", "VM_CLUSTER_DATABASE"], each.value.source_selector) ? true : (each.value.vm_cluster_id != null && can(regex("^ocid1\\.cloudvmcluster\\.", each.value.vm_cluster_id)))
       error_message = "vm_cluster_id must be a Cloud VM Cluster OCID or a key in vm_cluster_dependency."
+    }
+
+    precondition {
+      condition     = contains(["NONE", "DATABASE"], each.value.source_selector) ? each.value.db_system_id != null : true
+      error_message = "A DB Home with source NONE or DATABASE requires db_system_id. For a Cloud VM Cluster, use VM_CLUSTER_NEW or VM_CLUSTER_DATABASE with vm_cluster_id."
+    }
+
+    precondition {
+      condition     = contains(["DATABASE", "VM_CLUSTER_DATABASE"], each.value.source_selector) ? each.value.has_database_id : true
+      error_message = "A DB Home with source DATABASE or VM_CLUSTER_DATABASE requires the source database OCID in database.<key>.database_id."
     }
 
     # The OCI provider builds a DB System request for DB_BACKUP and a VM Cluster

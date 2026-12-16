@@ -38,13 +38,28 @@ The module supports:
 
 For a new deployment, start with the [Exadata quickstart](./examples/quickstart-for-deploying-exadata-database-service-on-dedicated-infrastructure/README.md). Additional examples cover [existing VM Clusters with DB Homes, CDBs, and PDBs](./examples/creating-additional-dbhomes-with-multiple-cdb-pdb/README.md) and multi-environment deployments.
 
-Use the released module source in a root module:
+This root module uses the Git source for `v1.3.1` to create a standalone CDB on an existing DB Home. Use the [password secret example](#password-secrets) for the input values. Configure the OCI provider in the target region. For a local checkout, replace the Git source with the path to `exadata-database`.
 
 ```hcl
+terraform {
+  required_providers {
+    oci = { source = "oracle/oci" }
+  }
+}
+
+variable "databases_configuration" {
+  type = any
+}
+
+variable "secrets_dependency" {
+  type = map(object({ id = string }))
+}
+
 module "exadata_database" {
   source = "github.com/oci-landing-zones/terraform-oci-modules-oracle-database//exadata-database?ref=v1.3.1"
 
-  # Configure the inputs required by the selected deployment pattern.
+  databases_configuration = var.databases_configuration
+  secrets_dependency      = var.secrets_dependency
 }
 ```
 
@@ -155,7 +170,7 @@ For more details on this resource, please see OCI Terraform Documentation for [o
 
 ### <a name="cloud-vm-clusters">Cloud VM Clusters</a>
 
-Before enabling ODyS on an existing Terraform-managed cluster, **check that the module source used by your stack selects Exadata 1.3.1**. Orchestrator v2.4.1 pins Exadata to `release-1.2.0`, which ignores the flag and can reset CPU to the configured value. Set `ignore_cpu_changes = true` and add the cluster's root `moved` block in the same plan. If ODyS has already resized the cluster, an intermediate apply with Terraform still managing CPU can undo that resize. [Migration examples](#external-cpu-management) · [Orchestrator v2.4.1 module source](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/blob/v2.4.1/workloads.tf#L71)
+Before enabling ODyS on an existing Terraform-managed cluster, **check that the module source used by your stack selects Exadata 1.3.1**. Orchestrator v2.4.2 pins Exadata to `v1.2.0`, which ignores the flag and can reset CPU to the configured value. Set `ignore_cpu_changes = true` and add the cluster's root `moved` block in the same plan. If ODyS has already resized the cluster, an intermediate apply with Terraform still managing CPU can undo that resize. [Migration examples](#external-cpu-management) · [Orchestrator v2.4.2 module source](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/blob/v2.4.2/workloads.tf#L71)
 
 - cloud_vm_clusters_configuration: OCI Database Cloud Exadata VM Cluster Configuration. This is a map of VM cluster configurations.
 
@@ -214,7 +229,7 @@ Freeform tags remain managed by Terraform. This VM Cluster tag behavior is retai
 
 #### External CPU management
 
-With `ignore_cpu_changes` omitted, `null`, or `false`, upgrading this module retains the existing `oci_database_cloud_vm_cluster.these` resource addresses and CPU management. When `true`, both CPU inputs still supply creation values, but subsequent CPU changes are ignored, including edits to these inputs in Terraform configuration. Other attributes retain their existing management rules. Outputs keep the same logical cluster keys and publish the observed CPU values after refresh. This option does not install or configure ODyS.
+With `ignore_cpu_changes` omitted, `null`, or `false`, upgrading this module retains the existing `oci_database_cloud_vm_cluster.these` resource addresses and CPU management. When `true`, both CPU inputs still supply creation values, but subsequent CPU changes are ignored, including edits to these inputs in Terraform configuration. Other attributes retain their existing management rules. The `cloud_vm_clusters` output keeps the same logical keys and reports the observed CPU values after refresh. The dependency output publishes cluster and compartment OCIDs. This option does not install or configure ODyS.
 
 New clusters with `ignore_cpu_changes = true` start at `oci_database_cloud_vm_cluster.these_ignore_cpu_changes`. For an existing cluster, use its deployed module path and cluster key in one of the following root `moved` blocks.
 
@@ -227,7 +242,7 @@ moved {
 }
 ```
 
-For the Orchestrator root:
+For the Orchestrator root, after its Exadata module source selects 1.3.1:
 
 ```hcl
 moved {
@@ -272,8 +287,12 @@ Each DB Home object has the following attributes:
 - kms_key_id: The OCID of the key container that is used as the master encryption key in database transparent data encryption (TDE) operations.
 - kms_key_version_id: The OCID of the key container version that is used in database transparent data encryption (TDE) operations KMS Key can have multiple key versions. If none is specified, the current key version (latest) of the Key Id is used for the operation.
 - freeform_tags: Free-form tags for this resource. Each tag is a simple key-value pair with no predefined name, type, or namespace. For more information, see Resource Tags. Example: {"Department": "Finance"}
-- source: How the DB Home is created on its Cloud VM Cluster. Use `VM_CLUSTER_NEW` (default) to create a new database, or `VM_CLUSTER_BACKUP` to restore the database backup in `database.backup_id`. `NONE`, `DB_BACKUP`, and `DATABASE` create a DB Home on a DB System and need `db_system_id`. Both `VM_CLUSTER_BACKUP` and `DB_BACKUP` need `database.backup_id`; set `database.backup_tde_password` when the backup requires it. Letter case does not matter. `source` is used only when the DB Home is created and is ignored afterwards. The OCI provider reads an imported DB Home as `NONE`, so an import no longer plans a replacement because of the default `VM_CLUSTER_NEW`.
+- source: Creation method for the DB Home. A Cloud VM Cluster supports `VM_CLUSTER_NEW` (default), `VM_CLUSTER_DATABASE` and `VM_CLUSTER_BACKUP`. A DB System supports `NONE`, `DATABASE` and `DB_BACKUP`. Values are case-insensitive.
+  - For a clone, specify the source database OCID in `database.<key>.database_id`.
+  - For a restore, specify `database.<key>.backup_id` and, if required, `database.<key>.backup_tde_password`.
 - vm_cluster_id: The OCID or key of the VM cluster.
+
+Specify exactly one of `vm_cluster_id` and `db_system_id`. The module ignores changes to `source` after creation. The OCI provider reads an imported DB Home as `NONE`, so the default `VM_CLUSTER_NEW` no longer causes a replacement on import.
 
 To create a CDB, add an entry to `databases_configuration` and reference its DB Home by configuration key or OCID. The DB Home can belong to the same stack or a separate stack.
 
@@ -351,6 +370,8 @@ Each PDB Configuration object has the following attributes:
 
 Every password consumed by the DB Home, CDB, and PDB resources has a matching `*_secret_id` attribute. A secret reference accepts either an OCI Vault secret OCID or a key from `secrets_dependency`. Store the password as nonempty UTF-8 text in the secret. The Common Database child module reads the `CURRENT` version, decodes the Base64 payload returned by OCI, and passes the password to the provider as a sensitive value.
 
+If Terraform creates the secret in the same plan, set the `*_secret_id` attribute to a known key in `secrets_dependency` and assign the pending OCID to that entry’s `id`. Passing an unknown OCID directly prevents Terraform from determining which secret bundles to read.
+
 The supported pairs cover legacy inline CDB administration, backup TDE, encryption HSM, and TDE wallet passwords; standalone CDB administration, backup TDE, Data Guard administration, backup-destination VPC, encryption HSM, source TDE wallet, source-encryption HSM, and TDE wallet passwords; and PDB container administration, PDB administration, database-link, source-container administration, and TDE wallet passwords. In each case, append `_secret_id` to the literal password attribute name.
 
 The deprecated legacy inline `source_encryption_key_location_details` block remains accepted only for 1.1.0 input compatibility and is not consumed by the DB Home provider path; its fields therefore remain unmanaged.
@@ -361,16 +382,18 @@ Password attributes can receive values from variables declared with `sensitive =
 
 Prefer the `*_secret_id` attributes to avoid committing literal passwords to Git and to centralize rotation and audit activity in OCI Vault. Regardless of the source, Terraform retrieves the password and stores it in the Terraform state file. Treat the state as sensitive data and protect it with an encrypted backend and appropriately restricted access.
 
+The following `terraform.tfvars` fragment creates one standalone CDB on an existing DB Home. Replace both placeholders. The root module must declare and pass `secrets_dependency` and `databases_configuration`. The plan should add the CDB and leave the DB Home and its parent unchanged.
+
 ```hcl
 secrets_dependency = {
   DATABASE-ADMIN = {
-    id = "ocid1.vaultsecret.oc1..example"
+    id = "<vault-secret-ocid>"
   }
 }
 
 databases_configuration = {
   application = {
-    db_home_id = "database-home"
+    db_home_id = "<db-home-ocid>"
     source     = "NONE"
     database = {
       admin_password_secret_id = "DATABASE-ADMIN"

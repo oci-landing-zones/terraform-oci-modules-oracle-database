@@ -44,7 +44,7 @@ Allow group <GROUP-NAME> to read secret-bundles in compartment <SECRETS-COMPARTM
 
 ## <a name="invoke">How to Invoke the Module</a>
 
-Terraform modules can be invoked locally or remotely.
+Choose one of the following module calls. Declare the referenced variables in your root module and set unused optional inputs to `null`. For a complete local deployment, see [Common Database with an external VM Cluster](./examples/using-external-vm-cluster/README.md).
 
 For local use, set `source` to the module path:
 
@@ -86,7 +86,12 @@ The module manages three optional configuration maps. Map keys identify resource
 
 ### <a name="database-homes">Database Homes</a>
 
-Each Database Home selects one target: `vm_cluster_id` for a Cloud VM Cluster or `db_system_id` for a DB System. The target can be a literal OCID or a key from `vm_cluster_dependency` or `db_system_dependency`. A Database Home cannot target both. `source` must match the target: `VM_CLUSTER_NEW` (default) or `VM_CLUSTER_BACKUP` with `vm_cluster_id`, and `NONE`, `DB_BACKUP`, or `DATABASE` with `db_system_id`. To restore a backup into a Cloud VM Cluster, use `VM_CLUSTER_BACKUP`. Both `VM_CLUSTER_BACKUP` and `DB_BACKUP` need `database.backup_id`; set `database.backup_tde_password` when the backup requires it. Letter case in `source` does not matter.
+Each Database Home requires either `vm_cluster_id` or `db_system_id`. Specify an OCID or a key from `vm_cluster_dependency` or `db_system_dependency`. The supported `source` values depend on the target.
+
+- Cloud VM Cluster (`vm_cluster_id`) supports `VM_CLUSTER_NEW` (default), `VM_CLUSTER_DATABASE` and `VM_CLUSTER_BACKUP`.
+- DB System (`db_system_id`) supports `NONE`, `DATABASE` and `DB_BACKUP`.
+
+The `source` value is case-insensitive. For a clone, specify the source database OCID in `database.<key>.database_id`. For a restore, specify `database.<key>.backup_id` and, if required, `database.<key>.backup_tde_password`.
 
 The legacy inline `cloud_db_homes_configuration[*].database` block is retained only for Exadata Database 1.1.0 upgrade compatibility. New CDB configurations must use `databases_configuration`.
 
@@ -116,6 +121,8 @@ Each `pluggable_databases_configuration` entry creates a PDB. Its `container_dat
 
 Every password consumed by the managed DB Home, CDB, and PDB resources has a matching `*_secret_id` attribute. A secret reference accepts either an OCI Vault secret OCID or a key from `secrets_dependency`. Store the password as nonempty UTF-8 text in the secret. The module reads the `CURRENT` version, decodes the Base64 payload returned by OCI, and passes the password to the provider as a sensitive value.
 
+If Terraform creates the secret in the same plan, set the `*_secret_id` attribute to a known key in `secrets_dependency` and assign the pending OCID to that entry’s `id`. Passing an unknown OCID directly prevents Terraform from determining which secret bundles to read.
+
 The supported pairs cover legacy inline CDB administration, backup TDE, encryption HSM, and TDE wallet passwords; standalone CDB administration, backup TDE, Data Guard administration, backup-destination VPC, encryption HSM, source TDE wallet, source-encryption HSM, and TDE wallet passwords; and PDB container administration, PDB administration, database-link, source-container administration, and TDE wallet passwords. In each case, append `_secret_id` to the literal password attribute name.
 
 The deprecated legacy inline `source_encryption_key_location_details` block remains accepted only for 1.1.0 input compatibility and is not consumed by the DB Home provider path; its fields therefore remain unmanaged.
@@ -126,16 +133,18 @@ Password attributes can receive values from variables declared with `sensitive =
 
 Prefer the `*_secret_id` attributes to avoid committing literal passwords to Git and to centralize rotation and audit activity in OCI Vault. Regardless of the source, Terraform retrieves the password and stores it in the Terraform state file. Treat the state as sensitive data and protect it with an encrypted backend and appropriately restricted access.
 
+The following `terraform.tfvars` fragment creates one standalone CDB on an existing DB Home. Replace both placeholders. The root module must declare and pass `secrets_dependency` and `databases_configuration`. The plan should add the CDB and leave the DB Home and its parent unchanged.
+
 ```hcl
 secrets_dependency = {
   DATABASE-ADMIN = {
-    id = "ocid1.vaultsecret.oc1..example"
+    id = "<vault-secret-ocid>"
   }
 }
 
 databases_configuration = {
   application = {
-    db_home_id = "database-home"
+    db_home_id = "<db-home-ocid>"
     source     = "NONE"
     database = {
       admin_password_secret_id = "DATABASE-ADMIN"

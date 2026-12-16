@@ -2,6 +2,8 @@
 
 The plan should create one Exadata infrastructure, one VM Cluster, one DB Home, and one CDB. The initial PDB is part of CDB creation. The second PDB appears as a separate Terraform resource.
 
+Select the availability domain for the infrastructure and provide your maintenance contact email. For each VM Cluster, supply the client and backup subnets from its VCN. Match any NSGs to that VCN. Check the shape, capacity, hostnames and Grid Infrastructure version in your target region. Use a `db_version` supported on the target VM Cluster.
+
 See the [input template](./input.auto.tfvars.template) and the [module configuration reference](../../SPEC.md).
 
 ## Using this example

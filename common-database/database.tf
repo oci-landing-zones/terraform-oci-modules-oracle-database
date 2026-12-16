@@ -100,10 +100,15 @@ locals {
     key => try(coalesce(try(db.kms_key_version_id, null), try(db.database.kms_key_version_id, null)), null)
   }
 
-  recovery_service_protection_policies = merge(
-    try({ for key, policy in var.recovery_service_dependency : key => policy }, {}),
-    try({ for key, policy in var.recovery_service_dependency.protection_policies : key => policy }, {})
-  )
+  # Accept both a direct policy map and the Recovery Service dependency output.
+  # Resolve IDs individually so a pending policy cannot defer an existing one.
+  recovery_service_dependencies = merge({}, var.recovery_service_dependency)
+  recovery_service_policy_ids = {
+    for key, policy in merge(
+      local.recovery_service_dependencies,
+      lookup(local.recovery_service_dependencies, "protection_policies", null)
+    ) : key => try(policy.id, null)
+  }
 
   database_dbrs_policy_ids = {
     for key, db in local.explicit_databases_configuration :
@@ -115,25 +120,41 @@ locals {
     key => dbrs_policy_id == null ? null : (
       can(regex("^ocid1\\.", dbrs_policy_id))
       ? dbrs_policy_id
-      : try(local.recovery_service_protection_policies[dbrs_policy_id].id, null)
+      : lookup(local.recovery_service_policy_ids, dbrs_policy_id, null)
     )
+  }
+
+  # Local DB Homes take precedence over external entries with the same key.
+  db_home_ids = {
+    for key, home in merge(
+      var.database_dependency == null ? null : var.database_dependency.database_homes,
+      oci_database_db_home.these
+    ) : key => home == null ? null : home.id
+  }
+
+  external_database_ids = {
+    for key, database in merge({}, var.database_dependency == null ? null : var.database_dependency.databases) :
+    key => database == null ? null : database.id
   }
 
   # Resolve references and defaults for database creation
   databases = {
     for key, db in local.explicit_databases_configuration :
     key => merge(db, {
-      # Resolve DB Home: use as-is if OCID, or reference created DB Home by key
       db_home_id_input         = db.db_home_id
       kms_key_id_input         = local.database_kms_key_ids[key]
-      source_database_id_input = try(db.database.source_database_id, null)
+      source_database_id_input = db.database.source_database_id
       dbrs_policy_id_input     = local.database_dbrs_policy_ids[key]
-      db_home_id               = can(regex("^ocid1\\.dbhome\\.", db.db_home_id)) ? db.db_home_id : try(oci_database_db_home.these[db.db_home_id].id, var.database_dependency.database_homes[db.db_home_id].id, null)
-      key_store_id             = local.database_key_store_ids[key]
-      kms_key_id               = can(regex("^ocid1\\.", local.database_kms_key_ids[key])) ? local.database_kms_key_ids[key] : try(var.kms_dependency[local.database_kms_key_ids[key]].id, null)
-      kms_key_version_id       = local.database_kms_key_version_ids[key]
-      source_database_id       = can(regex("^ocid1\\.database\\.", try(db.database.source_database_id, null))) ? db.database.source_database_id : try(var.database_dependency.databases[db.database.source_database_id].id, null)
-      dbrs_policy_id           = local.database_resolved_dbrs_policy_ids[key]
+      db_home_id = db.db_home_id == null ? null : (
+        can(regex("^ocid1\\.dbhome\\.", db.db_home_id)) ? db.db_home_id : lookup(local.db_home_ids, db.db_home_id, null)
+      )
+      key_store_id       = local.database_key_store_ids[key]
+      kms_key_id         = local.database_kms_key_ids[key] == null ? null : can(regex("^ocid1\\.", local.database_kms_key_ids[key])) ? local.database_kms_key_ids[key] : lookup(local.kms_key_ids, local.database_kms_key_ids[key], null)
+      kms_key_version_id = local.database_kms_key_version_ids[key]
+      source_database_id = db.database.source_database_id == null ? null : (
+        can(regex("^ocid1\\.database\\.", db.database.source_database_id)) ? db.database.source_database_id : lookup(local.external_database_ids, db.database.source_database_id, null)
+      )
+      dbrs_policy_id = local.database_resolved_dbrs_policy_ids[key]
 
       # Tag defaults
       defined_tags  = coalesce(try(db.database.defined_tags, null), var.default_defined_tags)
@@ -277,7 +298,7 @@ resource "oci_database_database" "these" {
       ? each.value.database.backup_tde_password
       : try(base64decode(data.oci_secrets_secretbundle.cdb_backup_tde_password[each.key].secret_bundle_content[0].content), null)
     ) #<<Required when source=DB_BACKUP>>
-    character_set = try(local.databases[each.key].database.character_set, null)
+    character_set = local.databases[each.key].database.character_set
     database_admin_password = sensitive(
       try(length(each.value.database.database_admin_password) > 0, false)
       ? each.value.database.database_admin_password
@@ -367,8 +388,8 @@ resource "oci_database_database" "these" {
   }
   key_store_id       = local.databases[each.key].key_store_id #<<The OCID of the key store of Oracle Vault.>>
   db_version         = local.databases[each.key].db_version
-  kms_key_id         = try(local.databases[each.key].kms_key_id, null)
-  kms_key_version_id = try(local.databases[each.key].kms_key_version_id, null)
+  kms_key_id         = local.databases[each.key].kms_key_id
+  kms_key_version_id = local.databases[each.key].kms_key_version_id
 
   lifecycle {
     precondition {

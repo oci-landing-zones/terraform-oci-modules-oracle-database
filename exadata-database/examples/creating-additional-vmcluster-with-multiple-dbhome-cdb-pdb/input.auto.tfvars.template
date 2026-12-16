@@ -30,15 +30,11 @@ compartments_dependency = {
 }
 
 network_dependency = {
-  network_security_groups = {
-    "NSG-EXA-CLIENT-KEY" = { id = "<REPLACE-WITH-NSG-OCID>" }
-    "NSG-EXA-BACKUP-KEY" = { id = "<REPLACE-WITH-NSG-OCID>" }
-  }
   subnets = {
-    "EXA-SUBNET-KEY-1"        = { id = "<REPLACE-WITH-SUBNET-OCID>" }
-    "EXA-BACKUP-SUBNET-KEY-1" = { id = "<REPLACE-WITH-SUBNET-OCID>" }
-    "EXA-SUBNET-KEY-2"        = { id = "<REPLACE-WITH-SUBNET-OCID>" }
-    "EXA-BACKUP-SUBNET-KEY-2" = { id = "<REPLACE-WITH-SUBNET-OCID>" }
+    "EXA-SUBNET-KEY-1"        = { id = "<REPLACE-WITH-CLIENT-SUBNET-1-OCID>" }
+    "EXA-BACKUP-SUBNET-KEY-1" = { id = "<REPLACE-WITH-BACKUP-SUBNET-1-OCID>" }
+    "EXA-SUBNET-KEY-2"        = { id = "<REPLACE-WITH-CLIENT-SUBNET-2-OCID>" }
+    "EXA-BACKUP-SUBNET-KEY-2" = { id = "<REPLACE-WITH-BACKUP-SUBNET-2-OCID>" }
   }
 }
 
@@ -62,14 +58,6 @@ default_freeform_tags  = {}
 default_defined_tags   = {}
 
 cloud_exadata_infrastructures_configuration = {
-  default_maintenance_window = {
-    preference     = "NO_PREFERENCE"
-    months         = ["JANUARY"]
-    weeks_of_month = [2]
-    days_of_week   = ["Monday"]
-    hours_of_day   = [0, 4]
-  }
-
   cloud_exadata_infrastructures = {
     "My-Exadata-Infra-1" = {
       availability_domain = "<REPLACE-WITH-AVAILABILITY-DOMAIN>"
@@ -79,13 +67,12 @@ cloud_exadata_infrastructures_configuration = {
       compute_count = 2
       storage_count = 3
       customer_contacts = {
-        email = "example2@oracle.com"
+        email = "<REPLACE-WITH-CONTACT-EMAIL>"
       }
       database_server_type = "X11M"
       maintenance_window = {
         preference                       = "CUSTOM_PREFERENCE"
         is_custom_action_timeout_enabled = false
-        custom_action_timeout_in_mins    = 20
         days_of_week                     = ["MONDAY"]
         hours_of_day                     = [0] # start of a 4-hour UTC slot: 0, 4, 8, 12, 16, or 20
         lead_time_in_weeks               = 2
@@ -113,8 +100,6 @@ cloud_vm_clusters_configuration = {
     # ---- networking----
     subnet_id        = "EXA-SUBNET-KEY-1"
     backup_subnet_id = "EXA-BACKUP-SUBNET-KEY-1"
-    # nsg_ids                = ["NSG-EXA-CLIENT-KEY"]
-    # backup_network_nsg_ids = ["NSG-EXA-BACKUP-KEY"]
 
     # ---- sizing ----
     memory_size_in_gbs          = 60
@@ -130,7 +115,7 @@ cloud_vm_clusters_configuration = {
 
     # ---- software & identity ----
     gi_version      = "23.0.0.0"
-    system_version  = "25.1.6.0.0.250622"
+    # Set system_version only when selecting a specific available OS image.
     hostname        = "abc"
     cluster_name    = "clust02"
     ssh_public_keys = ["<REPLACE-WITH-SSH-PUBLIC-KEY>"]
@@ -187,8 +172,6 @@ cloud_vm_clusters_configuration = {
     # ---- networking----
     subnet_id        = "EXA-SUBNET-KEY-2"
     backup_subnet_id = "EXA-BACKUP-SUBNET-KEY-2"
-    # nsg_ids                = ["NSG-EXA-CLIENT-KEY"]
-    # backup_network_nsg_ids = ["NSG-EXA-BACKUP-KEY"]
 
     # ---- sizing ----
     memory_size_in_gbs          = 60
@@ -204,8 +187,8 @@ cloud_vm_clusters_configuration = {
 
     # ---- software & identity ----
     gi_version      = "23.0.0.0"
-    system_version  = "25.1.6.0.0.250622"
-    hostname        = "abc"
+    # Set system_version only when selecting a specific available OS image.
+    hostname        = "xyz"
     cluster_name    = "cluster02"
     ssh_public_keys = ["<REPLACE-WITH-SSH-PUBLIC-KEY>"]
     license_model   = "LICENSE_INCLUDED"

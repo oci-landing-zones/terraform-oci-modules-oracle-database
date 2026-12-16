@@ -30,31 +30,32 @@ output "pluggable_databases" {
 }
 
 locals {
-  cloud_exadata_database_resources = {
+  # Pass each map through directly so a new resource defers only its own OCID.
+  cloud_exadata_database_resources = var.enable_output ? {
     cloud_exadata_infrastructures = { for k, v in oci_database_cloud_exadata_infrastructure.these : k => { "id" : v.id, "compartment_id" : v.compartment_id } }
     cloud_vm_clusters             = { for k, v in local.cloud_vm_clusters_deployed : k => { "id" : v.id, "compartment_id" : v.compartment_id } }
-    database_homes                = try(module.common_database.database_resources.database_homes, {})
-    databases                     = try(module.common_database.database_resources.databases, {})
-    pluggable_databases           = try(module.common_database.database_resources.pluggable_databases, {})
-  }
+    database_homes                = module.common_database.database_resources.database_homes
+    databases                     = module.common_database.database_resources.databases
+    pluggable_databases           = module.common_database.database_resources.pluggable_databases
+  } : null
 }
 
 output "cloud_exadata_database_resources" {
   description = "Minimal Cloud Exadata Database resources map for downstream dependency consumption."
-  value       = var.enable_output ? local.cloud_exadata_database_resources : null
+  value       = local.cloud_exadata_database_resources
 }
 
 output "cloud_exadata_database_dependency" {
   description = "Alias for Orchestrator Cloud Exadata Database dependency consumption."
-  value       = var.enable_output ? local.cloud_exadata_database_resources : null
+  value       = local.cloud_exadata_database_resources
 }
 
 output "exadata_database_resources" {
   description = "Alias for cloud_exadata_database_resources for Orchestrator integrations that still read the shorter Exadata output name."
-  value       = var.enable_output ? local.cloud_exadata_database_resources : null
+  value       = local.cloud_exadata_database_resources
 }
 
 output "exadata_database_dependency" {
   description = "Alias for Orchestrator integrations that read the shorter Exadata dependency output name."
-  value       = var.enable_output ? local.cloud_exadata_database_resources : null
+  value       = local.cloud_exadata_database_resources
 }

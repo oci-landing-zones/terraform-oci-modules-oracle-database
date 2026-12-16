@@ -2,6 +2,8 @@
 
 Supply the existing cluster OCID. The plan should add one DB Home and two CDBs on that cluster. Each CDB includes its initial PDB and has one additional PDB managed separately. A new infrastructure or VM Cluster is unexpected.
 
+Use a `db_version` supported on the target VM Cluster.
+
 See the [input template](./input.auto.tfvars.template) and the [module configuration reference](../../SPEC.md).
 
 ## Using this example

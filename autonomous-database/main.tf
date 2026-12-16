@@ -1,6 +1,25 @@
 # Copyright (c) 2025, Oracle and/or its affiliates. All rights reserved.
 # Licensed under the Universal Permissive License v 1.0 as shown at https://oss.oracle.com/licenses/upl.
 locals {
+  subnet_ids = {
+    for key, entry in merge({}, var.network_dependency == null ? null : var.network_dependency.subnets) : key => entry == null ? null : entry.id
+  }
+  network_security_group_ids = {
+    for key, entry in merge({}, var.network_dependency == null ? null : var.network_dependency.network_security_groups) : key => entry == null ? null : entry.id
+  }
+  compartment_ids = {
+    for key, entry in merge({}, var.compartments_dependency) : key => entry == null ? null : entry.id
+  }
+  container_database_ids = {
+    for key, entry in merge({}, var.databases_dependency == null ? null : var.databases_dependency.container_databases) : key => entry == null ? null : entry.id
+  }
+  kms_key_ids = {
+    for key, entry in merge({}, var.kms_dependency) : key => entry == null ? null : entry.id
+  }
+  vault_ids = {
+    for key, entry in merge({}, var.vaults_dependency) : key => entry == null ? null : entry.id
+  }
+
   admin_password_secret_id_inputs = {
     for k, v in var.autonomous_databases_configuration.databases :
     k => try(trimspace(v.admin_password_secret_id), "")
@@ -29,23 +48,26 @@ locals {
     k => try(v.is_dedicated, true) == true ? null : try(v.security.tde.existing_oci_vault_id, null)
   }
 
+  # Accept Vault OCIDs in kms_dependency for callers upgrading from 1.1.0.
+  legacy_vault_ids = {
+    for key, id in local.kms_key_ids : key => can(regex("^ocid1\\.vault\\.", id)) ? id : null
+  }
   tde_vault_ids = {
     for k, input in local.tde_vault_id_inputs :
     k => input == null ? null : (
-      length(regexall("^ocid1\\.vault\\.", input)) > 0 ? input : try(coalesce(
-        try(var.vaults_dependency[input].id, null),
-        try(can(regex("^ocid1\\.vault\\.", var.kms_dependency[input].id)) ? var.kms_dependency[input].id : null, null)
-      ), null)
+      length(regexall("^ocid1\\.vault\\.", input)) > 0 ? input : (
+        lookup(local.vault_ids, input, null) != null ? local.vault_ids[input] : lookup(local.legacy_vault_ids, input, null)
+      )
     )
   }
 
   db_configs = { for k, v in var.autonomous_databases_configuration.databases : k => {
-    compartment_id                   = v.compartment_id != null ? (length(regexall("^ocid1.*$", v.compartment_id)) > 0 ? v.compartment_id : try(var.compartments_dependency[v.compartment_id].id, null)) : (var.autonomous_databases_configuration.default_compartment_id != null ? (length(regexall("^ocid1.*$", var.autonomous_databases_configuration.default_compartment_id)) > 0 ? var.autonomous_databases_configuration.default_compartment_id : try(var.compartments_dependency[var.autonomous_databases_configuration.default_compartment_id].id, null)) : null)
+    compartment_id                   = v.compartment_id != null ? (length(regexall("^ocid1.*$", v.compartment_id)) > 0 ? v.compartment_id : lookup(local.compartment_ids, v.compartment_id, null)) : (var.autonomous_databases_configuration.default_compartment_id != null ? (length(regexall("^ocid1.*$", var.autonomous_databases_configuration.default_compartment_id)) > 0 ? var.autonomous_databases_configuration.default_compartment_id : lookup(local.compartment_ids, var.autonomous_databases_configuration.default_compartment_id, null)) : null)
     db_name                          = v.db_name
     db_version                       = v.is_dedicated ? null : v.db_version
     db_edition                       = v.db_edition
     is_dedicated                     = v.is_dedicated
-    autonomous_container_database_id = v.is_dedicated ? (try(length(regexall("^ocid1\\.autonomouscontainerdatabase\\.", v.autonomous_container_db_id)) > 0, false) ? v.autonomous_container_db_id : try(var.databases_dependency.container_databases[v.autonomous_container_db_id].id, null)) : null
+    autonomous_container_database_id = v.is_dedicated && v.autonomous_container_db_id != null ? (try(length(regexall("^ocid1\\.autonomouscontainerdatabase\\.", v.autonomous_container_db_id)) > 0, false) ? v.autonomous_container_db_id : lookup(local.container_database_ids, v.autonomous_container_db_id, null)) : null
     ecpu_count                       = v.ecpu_count
     data_storage_size_in_gbs         = v.db_workload == "DW" ? null : v.non_dw_storage_size_in_gbs
     data_storage_size_in_tbs         = v.db_workload == "DW" ? v.dw_storage_size_in_tbs : null
@@ -66,8 +88,8 @@ locals {
     enable_private_endpoint = try(v.networking.enable_private_endpoint, false)
     private_endpoint_label  = try(v.networking.enable_private_endpoint, false) == true ? "${lower(v.db_name)}-private-endpoint" : ""
     private_endpoint_ip     = try(v.networking.enable_private_endpoint, false) == true && try(v.networking.private_endpoint_ip, null) != null ? v.networking.private_endpoint_ip : null
-    nsg_ids                 = v.is_dedicated ? null : try(v.networking.enable_private_endpoint, false) == true ? [for nsg in coalesce(try(v.networking.network_security_groups, null), []) : (length(regexall("^ocid1.*$", nsg)) > 0 ? nsg : try(var.network_dependency.network_security_groups[nsg].id, null))] : null
-    subnet_id               = try(v.networking.enable_private_endpoint, false) == true && try(v.networking.subnet_id, null) != null ? ((length(regexall("^ocid1.*$", v.networking.subnet_id)) > 0 ? v.networking.subnet_id : try(var.network_dependency.subnets[v.networking.subnet_id].id, null))) : null
+    nsg_ids                 = v.is_dedicated ? null : try(v.networking.enable_private_endpoint, false) == true ? [for nsg in coalesce(try(v.networking.network_security_groups, null), []) : (length(regexall("^ocid1.*$", nsg)) > 0 ? nsg : lookup(local.network_security_group_ids, nsg, null))] : null
+    subnet_id               = try(v.networking.enable_private_endpoint, false) == true && try(v.networking.subnet_id, null) != null ? ((length(regexall("^ocid1.*$", v.networking.subnet_id)) > 0 ? v.networking.subnet_id : lookup(local.subnet_ids, v.networking.subnet_id, null))) : null
     security_attributes     = try(v.networking.enable_private_endpoint, false) == true ? (try(v.security.zpr_attributes, null) != null ? merge([for a in v.security.zpr_attributes : { "${a.namespace}.${a.attr_name}.value" : a.attr_value, "${a.namespace}.${a.attr_name}.mode" : a.mode }]...) : null) : null
 
     # tde attributes are inherited from ACDB when deploying on a dedicated exa infra
@@ -76,7 +98,7 @@ locals {
     oci_vault_id_input                                 = local.tde_vault_id_inputs[k]
     oci_encryption_key_id_input                        = v.is_dedicated == true ? null : try(v.security.tde.existing_oci_encryption_key_id, null)
     oci_vault_id                                       = local.tde_vault_ids[k]
-    oci_encryption_key_id                              = v.is_dedicated == true ? null : try(v.security.tde.existing_oci_encryption_key_id, null) != null ? (length(regexall("^ocid1.*$", v.security.tde.existing_oci_encryption_key_id)) > 0 ? v.security.tde.existing_oci_encryption_key_id : try(var.kms_dependency[v.security.tde.existing_oci_encryption_key_id].id, null)) : null
+    oci_encryption_key_id                              = v.is_dedicated == true ? null : try(v.security.tde.existing_oci_encryption_key_id, null) != null ? (length(regexall("^ocid1.*$", v.security.tde.existing_oci_encryption_key_id)) > 0 ? v.security.tde.existing_oci_encryption_key_id : lookup(local.kms_key_ids, v.security.tde.existing_oci_encryption_key_id, null)) : null
 
     defined_tags  = coalesce(v.defined_tags, var.autonomous_databases_configuration.default_defined_tags)
     freeform_tags = coalesce(v.freeform_tags, var.autonomous_databases_configuration.default_freeform_tags)
@@ -151,7 +173,7 @@ resource "oci_database_autonomous_database" "these" {
     for_each = local.db_configs[each.key].is_dedicated == false && (local.db_configs[each.key].deploy_new_oci_encryption_key == true || local.db_configs[each.key].oci_encryption_key_id != null) ? [1] : []
     content {
       autonomous_database_provider = "OCI"
-      kms_key_id                   = try(module.master_keys[0].keys["${each.key}-KEY"].id, local.db_configs[each.key].oci_encryption_key_id)
+      kms_key_id                   = local.db_configs[each.key].deploy_new_oci_encryption_key ? module.master_keys[0].keys["${each.key}-KEY"].id : local.db_configs[each.key].oci_encryption_key_id
       vault_id                     = local.db_configs[each.key].oci_vault_id
     }
   }
