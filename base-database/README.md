@@ -16,6 +16,7 @@ Check the [examples](./examples/) folder for actual module usage.
 - [How to Invoke the Module](#invoke)
 - [Module Functioning](#functioning)
   - [DB Systems](#db-systems)
+  - [OCPU and ECPU configuration](#ocpu-and-ecpu-configuration)
   - [External Dependencies](#ext-dep)
 - [Outputs](#outputs)
 - [Related Documentation](#related)
@@ -25,7 +26,7 @@ Check the [examples](./examples/) folder for actual module usage.
 
 The following features are currently supported by the module:
 
-- Single-node Base Database Service DB Systems.
+- Single-node Base Database Service DB Systems with OCPU or ECPU shapes.
 - Inline Database Home, database, and initial PDB configuration.
 - Additional PDBs managed as separate resources.
 - Network access using client subnets and network security groups.
@@ -39,6 +40,13 @@ The following features are currently supported by the module:
 ### Terraform version >= 1.3.0
 
 This module requires Terraform binary version 1.3.0 or greater because it uses Optional Object Type Attributes.
+
+### OCI Resource Manager compatibility
+
+Version **1.3.1** fixes Base Database planning with Terraform 1.5.7, the CLI used by [OCI Resource Manager (ORM)](https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Reference/terraformversions.htm).
+
+- When you supply `admin_password_secret_id`, omit `admin_password` or set it to `""`. A nonempty inline password and a Vault secret reference are mutually exclusive.
+- For Object Storage backups, set `backup_destination_details.type` to `OBJECT_STORE` and omit `dbrs_policy_id`. Only `DBRS` destinations require a Recovery Service policy.
 
 ### IAM permissions
 
@@ -114,7 +122,8 @@ Supported DB System attributes include:
 - **kms_key_version_id**: Optional customer-managed key-version OCID.
 - **db_system_options**: Optional DB System options, including *storage_management*.
 - **shape**: Optional DB System shape. The default is `VM.Standard.E5.Flex`.
-- **cpu_core_count**: Optional CPU core count. The default is `1`.
+- **cpu_core_count** defaults to `1` for OCPU systems. Omit it for ECPU systems.
+- **compute_model** and **compute_count** select [ECPU capacity](#ocpu-and-ecpu-configuration). Set both fields together.
 - **database_edition**: Optional database edition. The default is `ENTERPRISE_EDITION`.
 - **license_model**: Optional license model. The default is `BRING_YOUR_OWN_LICENSE`.
 - **data_storage_size_in_gb**: Optional data storage size. The default is `256` GB.
@@ -163,7 +172,23 @@ Each additional PDB must define exactly one of **pdb_admin_password** or **pdb_a
 
 Backup configuration is defined within **db_backup_config**. Supported attributes include **auto_backup_enabled**, backup windows, full-backup scheduling, **backup_deletion_policy**, **recovery_window_in_days**, **run_immediate_full_backup**, and **backup_destination_details**.
 
-Backup destinations currently validated by this module are `OBJECT_STORE` and `DBRS`. A `DBRS` destination requires **dbrs_policy_id**, which can be a direct OCID, a key in **recovery_service_dependency**, or an Oracle-managed policy name such as `bronze`, `silver`, `gold`, or `platinum`. Oracle-managed policy names are looked up in the tenancy only when referenced by a DBRS backup configuration.
+The module validates **backup_destination_details.type** and accepts `AWS_S3`, `DBRS`, `LOCAL`, `NFS`, `OBJECT_STORE` or `RECOVERY_APPLIANCE`. A `DBRS` destination requires **dbrs_policy_id**, which can be a direct OCID, a key in **recovery_service_dependency**, or an Oracle-managed policy name such as `bronze`, `silver`, `gold`, or `platinum`. Oracle-managed policy names are looked up in the tenancy only when referenced by a DBRS backup configuration.
+
+### OCPU and ECPU configuration
+
+Version **1.3.1** adds ECPU support. Existing OCPU configurations can keep `cpu_core_count` and omit both new fields. If all three fields are omitted, the module still requests one OCPU.
+
+For an ECPU system, select a compatible shape, set `compute_model = "ECPU"`, supply a positive whole `compute_count`, and omit `cpu_core_count`. Check [OCI shape and storage options](https://docs.oracle.com/en/cloud/paas/base-database/guide/dbs-create-new.html) for the target availability domain. The default `VM.Standard.E5.Flex` shape may be unavailable.
+
+The following settings go inside one `db_systems` entry. They request four ECPUs and LVM storage.
+
+```hcl
+shape                           = "VM.BaseDB.x86"
+compute_model                   = "ECPU"
+compute_count                   = 4
+db_system_options               = { storage_management = "LVM" }
+storage_volume_performance_mode = "BALANCED"
+```
 
 ### <a name="ext-dep">External Dependencies</a>
 
@@ -238,7 +263,7 @@ dbrs_policy_id = "custom_policy"
 
 The module publishes the following outputs:
 
-- **db_systems**: Curated details for the deployed Base Database Service DB Systems.
+- **db_systems** includes the `cpu_core_count`, `compute_model`, and `compute_count` reported by OCI. For ECPU capacity, read `compute_count`.
 - **additional_pdbs**: Curated details for additional Pluggable Databases managed by the module.
 - **db_system_resources**: A minimal DB System resource map for downstream dependency consumption.
 - **db_system_dependency**: An alias exposing the DB System dependency map for downstream modules such as `common-database`.

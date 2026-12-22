@@ -33,7 +33,7 @@ This patch release fixes upgrade, import, and Terraform-version issues, and adds
 9. Prevented Exadata infrastructure replacement when `availability_domain` defaults to the discovered AD and that lookup is deferred until apply, for example because the module call has a module-level `depends_on` with pending changes. OCI cannot change the Availability Domain of existing infrastructure, so the module now ignores later `availability_domain` changes.
 10. Prevented PDB replacement when the Vault secret behind `dblink_user_password_secret_id` or `source_container_database_admin_password_secret_id` is rotated, and when a cloned PDB is imported. `pdb_creation_type_details` now applies only when the PDB is created.
 11. Prevented replacement of imported DB Homes. The OCI provider reads `source = "NONE"` for an imported DB Home, so `source` is now ignored after creation, as for standalone CDBs in item 1.
-12. Fixed Base Database planning on Terraform versions earlier than 1.12, including Terraform 1.5.7 used by OCI Resource Manager. Validations and conditions no longer depend on short-circuit evaluation of `||` and `&&`, which Terraform added in 1.12.0.
+12. Fixed Base Database planning on Terraform versions earlier than 1.12, including Terraform 1.5.7 used by OCI Resource Manager. The module now handles Object Storage backups without a Recovery Service policy and Vault password references with an empty inline password. These checks no longer rely on short-circuit evaluation of `||` and `&&`.
 13. With `db_servers = ["ALL"]`, the DB server lookup now uses the Exadata infrastructure compartment when it is known: infrastructure created by the module, or `compartment_id` set in `exadata_database_dependency.cloud_exadata_infrastructures`. Otherwise it keeps using the VM Cluster compartment.
 14. Each configured Cloud VM Cluster timeout must be at least `1s`.
 15. Removed the trailing newline from the `ocilz-terraform-module` tag value, and clarified the ADB Shared / Serverless TDE Vault and key error messages.
@@ -44,6 +44,7 @@ This patch release fixes upgrade, import, and Terraform-version issues, and adds
 20. Fixed unexpected replacements of existing DB Homes, CDBs and PDBs when adding a Cloud VM Cluster, DB Home or CDB on Terraform 1.5.7. Changing a PDB's `container_database_id` to a different CDB still plans a replacement.
 21. Fixed dependency resolution on Terraform 1.5.7. Existing subnet, infrastructure, subscription, encryption key, Autonomous Container Database and Recovery Service policy OCIDs remain known when a new entry in the same map has an OCID available only after apply.
 22. Fixed the encryption key reference on an existing Shared / Serverless Autonomous Database when creating another key on Terraform 1.5.7.
+23. Added [ECPU support for Base Database](./base-database/README.md#ocpu-and-ecpu-configuration). Set `compute_model = "ECPU"` and `compute_count` together and omit `cpu_core_count`. Existing OCPU configurations retain their current settings and one-OCPU default.
 
 ## Known limitations
 

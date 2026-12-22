@@ -10,6 +10,8 @@ output "db_systems" {
       display_name   = db_system.display_name
       shape          = db_system.shape
       cpu_core_count = db_system.cpu_core_count
+      compute_model  = db_system.compute_model
+      compute_count  = db_system.compute_count
       db_home_id     = try(db_system.db_home[0].id, null)
       database_id    = try(db_system.db_home[0].database[0].id, null)
       db_name        = try(db_system.db_home[0].database[0].db_name, null)

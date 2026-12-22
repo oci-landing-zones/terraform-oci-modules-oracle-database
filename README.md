@@ -19,7 +19,7 @@ Choose the module that owns the resources you want to manage.
 2. [Common Database](./common-database/README.md) manages DB Homes, CDBs, and PDBs independently of the host infrastructure.
 3. [Autonomous Database](./autonomous-database/README.md) provisions Serverless databases and Dedicated databases in an existing Autonomous Container Database.
 4. [Autonomous Recovery Service](./autonomous-recovery-service/README.md)
-5. [Base Database Service](./base-database/README.md)
+5. [Base Database Service](./base-database/README.md) includes [OCI Resource Manager compatibility fixes](./base-database/README.md#oci-resource-manager-compatibility) and [ECPU support](./base-database/README.md#ocpu-and-ecpu-configuration) in 1.3.1.
 
 For an existing deployment, review the [1.3.1 upgrade instructions](./RELEASE-NOTES.md#upgrading-to-131) before changing the module version or enabling external CPU management.
 

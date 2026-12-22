@@ -21,6 +21,15 @@ locals {
 
   db_systems = try(coalesce(var.db_systems_configuration.db_systems, {}), {})
 
+  # OCI requires cpu_core_count to be absent when compute_model is set.
+  db_system_compute = {
+    for key, db_system in local.db_systems : key => {
+      cpu_core_count = db_system.compute_model == null ? coalesce(db_system.cpu_core_count, 1) : null
+      compute_model  = db_system.compute_model
+      compute_count  = db_system.compute_count
+    }
+  }
+
   additional_pdb_secret_ids = {
     for key, pdb in local.additional_pdbs : key => length(regexall("^ocid1\\.", pdb.pdb_admin_password_secret_id)) > 0 ? pdb.pdb_admin_password_secret_id : try(var.secrets_dependency[pdb.pdb_admin_password_secret_id].id, null)
     if pdb.pdb_admin_password == null && pdb.pdb_admin_password_secret_id != null ? (
@@ -75,10 +84,10 @@ locals {
   }
 
   oracle_recovery_policy_keys = toset([
-    for db_system in values(local.db_systems) : lower(try(db_system.db_home.database.db_backup_config.backup_destination_details.dbrs_policy_id, ""))
+    for db_system in values(local.db_systems) : try(lower(db_system.db_home.database.db_backup_config.backup_destination_details.dbrs_policy_id), "")
     if try(db_system.db_home.database.db_backup_config.backup_destination_details.type, null) == "DBRS" && contains(
       ["bronze", "silver", "gold", "platinum"],
-      lower(try(db_system.db_home.database.db_backup_config.backup_destination_details.dbrs_policy_id, ""))
+      try(lower(db_system.db_home.database.db_backup_config.backup_destination_details.dbrs_policy_id), "")
     )
   ])
 

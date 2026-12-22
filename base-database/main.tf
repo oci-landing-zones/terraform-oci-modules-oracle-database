@@ -99,11 +99,6 @@ resource "oci_database_db_system" "these" {
     }
 
     precondition {
-      condition     = local.db_systems[each.key].cpu_core_count > 0
-      error_message = "${each.key} must use a cpu_core_count greater than zero."
-    }
-
-    precondition {
       condition     = try(local.db_systems[each.key].db_home.database.db_backup_config.backup_destination_details.type, null) != "DBRS" || try(local.db_system_dbrs_policy_ids[each.key], null) != null
       error_message = "${each.key} DBRS backup destination must resolve dbrs_policy_id to a recovery-policy OCID, a recovery_service_dependency key, or bronze, silver, gold, or platinum with tenancy_ocid set."
     }
@@ -121,7 +116,9 @@ resource "oci_database_db_system" "these" {
 
   availability_domain             = data.oci_identity_availability_domains.ads.availability_domains[(local.db_systems[each.key].placement != null ? local.db_systems[each.key].placement.availability_domain : 1) - 1].name
   compartment_id                  = local.db_system_compartment_ids[each.key]
-  cpu_core_count                  = local.db_systems[each.key].cpu_core_count
+  cpu_core_count                  = local.db_system_compute[each.key].cpu_core_count
+  compute_model                   = local.db_system_compute[each.key].compute_model
+  compute_count                   = local.db_system_compute[each.key].compute_count
   data_storage_size_in_gb         = local.db_systems[each.key].data_storage_size_in_gb
   database_edition                = local.db_systems[each.key].database_edition
   defined_tags                    = coalesce(try(local.db_systems[each.key].defined_tags, null), try(var.db_systems_configuration.default_defined_tags, null), {})
