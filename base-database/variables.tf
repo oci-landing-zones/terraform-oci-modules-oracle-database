@@ -31,7 +31,9 @@ variable "db_systems_configuration" {
         storage_management = optional(string, "ASM")
       }), {})
       shape                           = optional(string, "VM.Standard.E5.Flex")
-      cpu_core_count                  = optional(number, 1)
+      cpu_core_count                  = optional(number)
+      compute_model                   = optional(string)
+      compute_count                   = optional(number)
       database_edition                = optional(string, "ENTERPRISE_EDITION")
       license_model                   = optional(string, "BRING_YOUR_OWN_LICENSE")
       data_storage_size_in_gb         = optional(number, 256)
@@ -91,6 +93,17 @@ variable "db_systems_configuration" {
   validation {
     condition     = var.db_systems_configuration == null ? true : length(coalesce(var.db_systems_configuration.db_systems, {})) > 0
     error_message = "db_systems_configuration.db_systems must contain at least one DB System when db_systems_configuration is provided."
+  }
+
+  validation {
+    condition = var.db_systems_configuration == null ? true : alltrue([
+      for db_system in values(var.db_systems_configuration.db_systems) :
+      db_system.compute_model == null
+      ? db_system.compute_count == null && coalesce(db_system.cpu_core_count, 1) > 0
+      : db_system.compute_model == "ECPU" && db_system.cpu_core_count == null &&
+      try(db_system.compute_count > 0 && floor(db_system.compute_count) == db_system.compute_count, false)
+    ])
+    error_message = "Use a positive cpu_core_count (default 1) or set compute_model to ECPU with a positive whole compute_count and omit cpu_core_count."
   }
 
   validation {
@@ -175,13 +188,13 @@ variable "db_systems_configuration" {
   validation {
     condition = var.db_systems_configuration == null ? true : alltrue([
       for key, db_system in coalesce(var.db_systems_configuration.db_systems, {}) :
-      db_system.db_home.database.admin_password == null ? true : (
+      try(length(db_system.db_home.database.admin_password) > 0, false) ? (
         can(regex("^[A-Za-z0-9#_-]{9,30}$", db_system.db_home.database.admin_password)) &&
         length(regexall("[A-Z]", db_system.db_home.database.admin_password)) >= 2 &&
         length(regexall("[a-z]", db_system.db_home.database.admin_password)) >= 2 &&
         length(regexall("[0-9]", db_system.db_home.database.admin_password)) >= 2 &&
         length(regexall("[#_-]", db_system.db_home.database.admin_password)) >= 2
-      )
+      ) : true
     ])
     error_message = "Each admin_password must be 9-30 characters and contain at least two uppercase letters, lowercase letters, numbers, and special characters (#, _, -)."
   }

@@ -38,6 +38,8 @@
 
 The `db_systems_configuration` object contains default values and a `db_systems` map. Each DB System requires `display_name`, `ssh_public_keys`, and an inline `db_home.database` object containing `db_name` and `db_version`. Each DB System creates one single-node DB System, one Database Home, and one database. Additional PDBs are created as separate resources through `additional_pdbs`.
 
+Each entry accepts either `cpu_core_count` (default `1`) or `compute_model = "ECPU"` with a positive whole `compute_count`. See [OCPU and ECPU configuration](./README.md#ocpu-and-ecpu-configuration) for shape and storage settings.
+
 Compartment, subnet, NSG, KMS key, secret, and Recovery Service values can be supplied as direct OCIDs or dependency keys where supported. A DBRS backup destination requires `dbrs_policy_id` and `type = "DBRS"`.
 
 ## Outputs
